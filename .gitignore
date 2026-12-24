@@ -1,0 +1,7 @@
+# C++ builds
+build*/
+
+# KVLite database files
+*.db
+*.db.wal
+*.tmp
