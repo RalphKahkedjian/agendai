@@ -1,6 +1,8 @@
 import json
 import threading
+
 import kvlite
+from fastapi import HTTPException
 
 _store = kvlite.PersistentStore("agendai.db")
 _lock = threading.Lock()
@@ -41,3 +43,10 @@ def list_json(prefix: str) -> list[dict]:
 
     result = [json.loads(raw) for raw in raw_values]
     return result
+
+def require_business(business_id: int) -> dict:
+    business_profile = get_json(f"biz:{business_id}:profile")
+    if business_profile is None:
+        raise HTTPException(status_code=404, detail="Business not found")
+    
+    return business_profile

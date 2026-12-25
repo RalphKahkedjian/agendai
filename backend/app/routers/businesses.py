@@ -1,12 +1,12 @@
 from fastapi import APIRouter, HTTPException
 
-from ..db import get_json, next_business_id, set_json
+from ..db import get_json, next_business_id, require_business, set_json
 from ..models import BusinessCreate
 
 router = APIRouter(prefix="/businesses", tags=["businesses"])
 
 
-@router.post("/businesses")
+@router.post("")
 def create_business(data: BusinessCreate) -> dict:
     if get_json(f"slug:{data.slug}") is not None:
         raise HTTPException(status_code=409, detail="Slug already taken")
@@ -17,10 +17,8 @@ def create_business(data: BusinessCreate) -> dict:
     return {"id": new_id, **data.model_dump()}
 
 
-@router.get("/businesses")
+@router.get("/{business_id}")
 def get_business(business_id: int) -> dict:
-    profile = get_json(f"biz:{business_id}:profile")
-    if profile is None:
-        raise HTTPException(status_code=404, detail="Business not found")
+    profile = require_business(business_id)
 
     return {"id": business_id, **profile}
