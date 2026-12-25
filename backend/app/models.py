@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class BusinessCreate(BaseModel):
@@ -6,3 +6,10 @@ class BusinessCreate(BaseModel):
     slug: str
     phone: str
     timezone: str = "Asia/Beirut"
+
+
+class ServiceCreate(BaseModel):
+    id: str
+    name: str
+    minutes: int = Field(gt=0)
+    price: float = Field(ge=0)

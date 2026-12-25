@@ -1,8 +1,10 @@
-from fastapi import FastAPI, APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException
+
+from ..db import get_json, next_business_id, set_json
 from ..models import BusinessCreate
-from ..db import get_json, set_json, next_business_id
 
 router = APIRouter(prefix="/businesses", tags=["businesses"])
+
 
 @router.post("/businesses")
 def create_business(data: BusinessCreate) -> dict:
@@ -13,6 +15,7 @@ def create_business(data: BusinessCreate) -> dict:
     set_json(f"biz:{new_id}:profile", data.model_dump())
     set_json(f"slug:{data.slug}", {"business_id": new_id})
     return {"id": new_id, **data.model_dump()}
+
 
 @router.get("/businesses")
 def get_business(business_id: int) -> dict:

@@ -20,6 +20,7 @@ def set_json(key: str, value: dict) -> None:
     with _lock:
         _store.set(key, json.dumps(value))
 
+
 def next_business_id() -> int:
     with _lock:
         raw = _store.get("counter:biz")
@@ -29,5 +30,14 @@ def next_business_id() -> int:
         else:
             new_id = int(raw) + 1
             _store.set("counter:biz", str(new_id))
-    
+
         return new_id
+
+
+def list_json(prefix: str) -> list[dict]:
+    with _lock:
+        keys = _store.keys_with_prefix(prefix)
+        raw_values = [_store.get(key) for key in keys]
+
+    result = [json.loads(raw) for raw in raw_values]
+    return result
