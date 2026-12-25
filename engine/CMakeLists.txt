@@ -23,6 +23,7 @@ FetchContent_Declare(pybind11
 )
 
 set(PYBIND11_FINDPYTHON ON)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 FetchContent_MakeAvailable(kvlite pybind11)
 pybind11_add_module(kvlite bindings.cpp)
 target_link_libraries(kvlite PRIVATE kvlite::core)
