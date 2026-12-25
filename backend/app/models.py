@@ -13,3 +13,18 @@ class ServiceCreate(BaseModel):
     name: str
     minutes: int = Field(gt=0)
     price: float = Field(ge=0)
+
+
+class DayHours(BaseModel):
+    open: str = Field(pattern=r"^\d{2}:\d{2}$")
+    close: str = Field(pattern=r"^\d{2}:\d{2}$")
+
+
+class WeekHours(BaseModel):
+    monday: DayHours | None = None
+    tuesday: DayHours | None = None
+    wednesday: DayHours | None = None
+    thursday: DayHours | None = None
+    friday: DayHours | None = None
+    saturday: DayHours | None = None
+    sunday: DayHours | None = None
