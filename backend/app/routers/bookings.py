@@ -1,8 +1,9 @@
 import threading
+from datetime import date
 
 from fastapi import APIRouter, HTTPException
 
-from ..db import get_json, set_json, require_business
+from ..db import delete_key, get_json, list_json, require_business, set_json
 from ..models import BookingCreate
 from ..slots import to_minutes, to_time
 from .slots import compute_free_slots
@@ -35,5 +36,21 @@ def create_booking(business_id: int, data: BookingCreate) -> dict:
             "status": "confirmed",
         }
 
-        set_json(f"biz:{business_id}:booking:{data.day.isoformat()}:{data.start}", booking)
-        return booking
+        set_json(
+            f"biz:{business_id}:booking:{data.day.isoformat()}:{data.start}", booking
+        )
+        return {"day": data.isoformat(), **booking}
+
+
+@router.get("")
+def list_bookings(business_id: int, day: date) -> list[dict]:
+    require_business(business_id)
+    return list_json(f"biz:{business_id}:booking:{day.isoformat()}:")
+
+
+@router.delete("/{day}/{start}", status_code=204)
+def cancel_booking(business_id: int, day: date, start: str) -> None:
+    require_business(business_id)
+    with _booking_lock:
+        if not delete_key(f"biz:{business_id}:booking:{day.isoformat()}:{start}"):
+            raise HTTPException(status_code=404, detail="Booking not found")

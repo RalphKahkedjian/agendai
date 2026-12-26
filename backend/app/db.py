@@ -50,3 +50,9 @@ def require_business(business_id: int) -> dict:
         raise HTTPException(status_code=404, detail="Business not found")
     
     return business_profile
+
+
+def delete_key(key: str) -> bool:
+    with _lock:
+        return _store.remove(key)
+       
