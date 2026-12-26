@@ -2,9 +2,9 @@
 
 **AI booking assistant for appointment-based businesses.**
 
-A barber, a clinic or a salon signs up, adds its services and opening hours, and shares one link. Customers open the link and chat to book, reschedule or cancel. The AI checks real availability before it confirms anything.
+A barber, a clinic or a salon signs up, adds its services and opening hours, and shares one link. Customers open the link and chat to book or cancel. The AI checks real availability before it confirms anything.
 
-> **Work in progress.** The storage engine and the booking backend are done. The AI agent and the dashboard are next. See the [roadmap](#roadmap).
+> **Work in progress.** The storage engine, the booking backend and the AI agent are done. The Next.js dashboard and chat page are next. See the [roadmap](#roadmap).
 
 ## How it works
 
@@ -17,7 +17,7 @@ A barber, a clinic or a salon signs up, adds its services and opening hours, and
    │  FastAPI backend (Python)                │
    │  · businesses, services, opening hours   │
    │  · free-slot calculation, bookings       │
-   │  · AI agent with booking tools           │
+   │  · AI agent (Gemini) with booking tools  │
    └────────────────────┬─────────────────────┘
                         │  import kvlite
                         ▼
@@ -34,6 +34,23 @@ A barber, a clinic or a salon signs up, adds its services and opening hours, and
 
 The database is [KVLite](https://github.com/RalphKahkedjian/kvlite), a storage engine I wrote from scratch in C++. It is compiled into a Python module with pybind11, so the backend calls C++ directly.
 
+## Example conversation
+
+```text
+Customer: Hi! Can I get a haircut on Monday afternoon?
+          → list_services()
+          → list_free_slots(day=2026-12-28, service_id=haircut)
+Agendai:  Yes! On Monday, December 28 we have 13:00, 13:15, 13:30, 14:00 ...
+          Which time works for you?
+
+Customer: 14:00 please. I'm Rami, +961 81 444 555
+          → book(day=2026-12-28, start=14:00, service_id=haircut, ...)
+Agendai:  You're all set, Rami! Your haircut is booked for Monday,
+          December 28 at 2:00 PM. See you then!
+```
+
+The lines with `→` are the tool calls the agent makes. The booking is saved in KVLite before the agent confirms it.
+
 ## Tech stack
 
 | Part | Technology |
@@ -41,9 +58,28 @@ The database is [KVLite](https://github.com/RalphKahkedjian/kvlite), a storage e
 | Storage | KVLite (C++17), exposed to Python with pybind11 |
 | Build | CMake + FetchContent (KVLite and pybind11 pinned to fixed versions) |
 | Backend | Python, FastAPI, Pydantic, uvicorn |
+| AI agent | Google Gemini (`google-genai`) with function calling |
 | Tests | pytest |
-| AI agent | LLM with tool calling *(in progress)* |
 | Dashboard | Next.js, TypeScript *(planned)* |
+
+## The AI agent
+
+The agent is a Gemini model that can call four Python functions:
+
+| Tool | What it does |
+| --- | --- |
+| `list_services()` | lists the business's services, with length and price |
+| `list_free_slots(day, service_id)` | returns the free start times for a service on a day |
+| `book(day, start, service_id, customer_name, customer_phone)` | books an appointment |
+| `cancel(day, start, customer_phone)` | cancels an appointment if the phone number matches the booking |
+
+How it stays safe and correct:
+
+- **The model never touches the database.** It can only call the tools, and the tools reuse the same functions as the API. The free-slot check and the booking lock apply to the agent too, so it cannot double-book even if it makes a mistake.
+- **Tools are locked to one business.** They are created per business as closures, with the business ID built in. The model never chooses a business ID, so a customer cannot reach another business's data.
+- **Errors are returned, not raised.** A taken slot or a badly formatted date comes back to the model as `{"error": ...}`, so it can explain the problem and offer other times instead of crashing the conversation.
+- **A system prompt sets the rules.** It gives the business name and today's date in the business's time zone (so "next Monday" works), and tells the agent to offer only times returned by `list_free_slots`, to ask for a name and phone number before booking, and to reply in the customer's language.
+- **Conversations are remembered.** Each chat has an ID, and its history is stored in KVLite, so a customer can say "14:00 please" and the agent knows which day and service they mean.
 
 ## Booking logic
 
@@ -62,7 +98,7 @@ Open 09:00–12:00, haircut 30 min, booked 10:00–10:30
   (09:45 and 10:15 would overlap the booking)
 ```
 
-**No double bookings.** Booking checks that the slot is still free and saves it as one step, inside a lock. Two customers who click the same time at the same moment cannot both get it: the second one receives `409 Slot not available`.
+**No double bookings.** Booking checks that the slot is still free and saves it as one step, inside a lock. Two customers who ask for the same time at the same moment cannot both get it: the second one receives `409 Slot not available`.
 
 ## Data model
 
@@ -75,9 +111,10 @@ KVLite stores string keys and values. Every key starts with the business ID, so 
 | `biz:1:profile` | `{"name": "Ralph's Barber", "phone": "...", "timezone": "Asia/Beirut"}` |
 | `biz:1:service:haircut` | `{"id": "haircut", "name": "Haircut", "minutes": 30, "price": 15}` |
 | `biz:1:hours` | `{"monday": {"open": "09:00", "close": "19:00"}, ..., "sunday": null}` |
-| `biz:1:booking:2027-01-11:10:00` | `{"start": "10:00", "end": "10:30", "service": "haircut", "customer_name": "Maya", ...}` |
+| `biz:1:booking:2026-12-28:14:00` | `{"start": "14:00", "end": "14:30", "service": "haircut", "customer_name": "Rami", ...}` |
+| `biz:1:chat:508ee920...` | `{"history": [...]}` (the conversation with one customer) |
 
-Dates are `YYYY-MM-DD` and times `HH:MM`, so sorting keys as text also sorts them by time. Listing a day's bookings is one `keys_with_prefix("biz:1:booking:2027-01-11:")` call.
+Dates are `YYYY-MM-DD` and times `HH:MM`, so sorting keys as text also sorts them by time. Listing a day's bookings is one `keys_with_prefix("biz:1:booking:2026-12-28:")` call.
 
 ## API
 
@@ -94,12 +131,15 @@ Dates are `YYYY-MM-DD` and times `HH:MM`, so sorting keys as text also sorts the
 | `POST` | `/businesses/{business_id}/bookings` | Book a slot (409 if it is taken) |
 | `GET` | `/businesses/{business_id}/bookings?day=` | List a day's bookings |
 | `DELETE` | `/businesses/{business_id}/bookings/{day}/{start}` | Cancel a booking |
+| `POST` | `/chat/{slug}` | Send a message to the business's AI assistant |
+
+`POST /chat/{slug}` takes `{"chat_id": "...", "message": "..."}` and returns `{"chat_id": "...", "reply": "..."}`. Leave `chat_id` out for the first message, then send back the one you receive.
 
 Interactive documentation is generated at `/docs` when the server runs.
 
 ## Getting started
 
-Requirements: Linux or WSL, a C++17 compiler, CMake 3.22+, Ninja, Python 3.9+ with its development headers (`python3-dev`).
+Requirements: Linux or WSL, a C++17 compiler, CMake 3.22+, Ninja, Python 3.9+ with its development headers (`python3-dev`), and a Gemini API key from [Google AI Studio](https://aistudio.google.com).
 
 ```bash
 # 1. Build the Python module (downloads KVLite and pybind11)
@@ -111,14 +151,19 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r backend/requirements.txt
 
-# 3. Run all the tests
+# 3. Add your Gemini API key (this file is ignored by Git)
+echo "GEMINI_API_KEY=your-key-here" > .env
+
+# 4. Run all the tests
 PYTHONPATH=build:. pytest -v
 
-# 4. Start the API on http://127.0.0.1:8000
+# 5. Start the API on http://127.0.0.1:8000
 PYTHONPATH=build uvicorn backend.app.main:app --reload
 ```
 
 `PYTHONPATH=build` lets Python find the compiled `kvlite` module, and `.` lets the tests import the `backend` package.
+
+Only one process can open the database at a time, so stop the server before running scripts that use it.
 
 ## Project structure
 
@@ -135,17 +180,19 @@ agendai/
 │   │   ├── db.py            # JSON helpers over KVLite, with a lock
 │   │   ├── models.py        # Pydantic models
 │   │   ├── slots.py         # time conversion and free-slot calculation
-│   │   └── routers/         # businesses, services, hours, slots, bookings
+│   │   ├── llm.py           # Gemini client and model name
+│   │   ├── agent.py         # tools, system prompt, chat setup
+│   │   └── routers/         # businesses, services, hours, slots, bookings, chat
 │   └── tests/               # tests for the slot logic
-└── web/                     # Next.js dashboard (planned)
+└── web/                     # Next.js dashboard and chat page (planned)
 ```
 
 ## Roadmap
 
 - [x] **Phase 0:** prefix listing in KVLite (v1.1.0), pybind11 bindings, Python tests
 - [x] **Phase 1:** backend: businesses, services, opening hours, free-slot calculation, bookings and cancellations
-- [ ] **Phase 2:** AI agent with booking tools, and a public chat page per business
-- [ ] **Phase 3:** Next.js dashboard: sign-up, setup wizard, today's bookings
+- [x] **Phase 2:** AI agent with booking tools, system prompt and conversation memory
+- [ ] **Phase 3:** Next.js: public chat page per business, dashboard with sign-up, setup wizard and today's bookings
 - [ ] **Phase 4:** deployment, usage limits, monitoring
 - [ ] **Later:** WhatsApp, reminders
 
@@ -154,6 +201,7 @@ agendai/
 - KVLite is single-process and not thread-safe, so the backend runs one process and every database call goes through a lock.
 - The bindings must be built for the same Python version that runs the backend.
 - Opening hours check the `HH:MM` format but not yet that the time is real (`25:99`) or that opening comes before closing.
+- On Gemini's free tier, prompts may be used by Google to improve its products, and rate limits are low. Use test data only, and switch to the paid tier before real customers use it.
 
 ## License
 
