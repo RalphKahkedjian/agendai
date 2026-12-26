@@ -4,7 +4,7 @@
 
 A barber, a clinic or a salon signs up, adds its services and opening hours, and shares one link. Customers open the link and chat to book, reschedule or cancel. The AI checks real availability before it confirms anything.
 
-> 🚧 **Work in progress.** The storage engine and the first API endpoints are done. The AI agent and the dashboard are next. See the [roadmap](#roadmap).
+> **Work in progress.** The storage engine and the booking backend are done. The AI agent and the dashboard are next. See the [roadmap](#roadmap).
 
 ## How it works
 
@@ -42,8 +42,27 @@ The database is [KVLite](https://github.com/RalphKahkedjian/kvlite), a storage e
 | Build | CMake + FetchContent (KVLite and pybind11 pinned to fixed versions) |
 | Backend | Python, FastAPI, Pydantic, uvicorn |
 | Tests | pytest |
-| AI agent | LLM with tool calling *(planned)* |
+| AI agent | LLM with tool calling *(in progress)* |
 | Dashboard | Next.js, TypeScript *(planned)* |
+
+## Booking logic
+
+A customer asks for the free times on a day for a service. The backend:
+
+1. reads the business's opening hours for that weekday (none saved, or closed that day: no slots)
+2. reads the service's length, e.g. 30 minutes for a haircut
+3. lists that day's bookings with one prefix scan
+4. steps through the day every 15 minutes and keeps each start time where the service **ends before closing** and **does not overlap** any booking
+
+Two time ranges overlap when each one starts before the other ends. A booking may start exactly when another ends.
+
+```text
+Open 09:00–12:00, haircut 30 min, booked 10:00–10:30
+→ 09:00 09:15 09:30 · 10:30 10:45 11:00 11:15 11:30
+  (09:45 and 10:15 would overlap the booking)
+```
+
+**No double bookings.** Booking checks that the slot is still free and saves it as one step, inside a lock. Two customers who click the same time at the same moment cannot both get it: the second one receives `409 Slot not available`.
 
 ## Data model
 
@@ -55,10 +74,10 @@ KVLite stores string keys and values. Every key starts with the business ID, so 
 | `slug:ralph-barber` | `{"business_id": 1}` (index from URL name to ID) |
 | `biz:1:profile` | `{"name": "Ralph's Barber", "phone": "...", "timezone": "Asia/Beirut"}` |
 | `biz:1:service:haircut` | `{"id": "haircut", "name": "Haircut", "minutes": 30, "price": 15}` |
-| `biz:1:hours` | `{"monday": {"open": "09:00", "close": "19:00"}, ...}` |
-| `biz:1:booking:2027-01-15:10:00` | `{"customer_name": "Maya", "service": "haircut", ...}` |
+| `biz:1:hours` | `{"monday": {"open": "09:00", "close": "19:00"}, ..., "sunday": null}` |
+| `biz:1:booking:2027-01-11:10:00` | `{"start": "10:00", "end": "10:30", "service": "haircut", "customer_name": "Maya", ...}` |
 
-Dates are `YYYY-MM-DD` and times `HH:MM`, so sorting keys as text also sorts them by time. Listing a day's bookings is one `keys_with_prefix("biz:1:booking:2027-01-15:")` call.
+Dates are `YYYY-MM-DD` and times `HH:MM`, so sorting keys as text also sorts them by time. Listing a day's bookings is one `keys_with_prefix("biz:1:booking:2027-01-11:")` call.
 
 ## API
 
@@ -68,7 +87,13 @@ Dates are `YYYY-MM-DD` and times `HH:MM`, so sorting keys as text also sorts the
 | `POST` | `/businesses` | Create a business (409 if the slug is taken) |
 | `GET` | `/businesses/{business_id}` | Get a business |
 | `POST` | `/businesses/{business_id}/services` | Add a service |
-| `GET` | `/businesses/{business_id}/services` | List a business's services |
+| `GET` | `/businesses/{business_id}/services` | List the services |
+| `PUT` | `/businesses/{business_id}/hours` | Set the opening hours for the week |
+| `GET` | `/businesses/{business_id}/hours` | Get the opening hours |
+| `GET` | `/businesses/{business_id}/slots?day=&service=` | Free start times for a service on a day |
+| `POST` | `/businesses/{business_id}/bookings` | Book a slot (409 if it is taken) |
+| `GET` | `/businesses/{business_id}/bookings?day=` | List a day's bookings |
+| `DELETE` | `/businesses/{business_id}/bookings/{day}/{start}` | Cancel a booking |
 
 Interactive documentation is generated at `/docs` when the server runs.
 
@@ -86,14 +111,14 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r backend/requirements.txt
 
-# 3. Run the tests
-PYTHONPATH=build pytest engine/tests -v
+# 3. Run all the tests
+PYTHONPATH=build:. pytest -v
 
 # 4. Start the API on http://127.0.0.1:8000
 PYTHONPATH=build uvicorn backend.app.main:app --reload
 ```
 
-`PYTHONPATH=build` lets Python find the compiled `kvlite` module.
+`PYTHONPATH=build` lets Python find the compiled `kvlite` module, and `.` lets the tests import the `backend` package.
 
 ## Project structure
 
@@ -102,21 +127,23 @@ agendai/
 ├── engine/                  # C++: pybind11 bindings for KVLite
 │   ├── CMakeLists.txt
 │   ├── bindings.cpp
-│   └── tests/               # pytest tests for the Python module
+│   └── tests/               # tests for the Python module
 ├── backend/
 │   ├── requirements.txt
-│   └── app/
-│       ├── main.py          # FastAPI app
-│       ├── db.py            # JSON helpers over KVLite, with a lock
-│       ├── models.py        # Pydantic models
-│       └── routers/         # endpoints grouped by topic
+│   ├── app/
+│   │   ├── main.py          # FastAPI app
+│   │   ├── db.py            # JSON helpers over KVLite, with a lock
+│   │   ├── models.py        # Pydantic models
+│   │   ├── slots.py         # time conversion and free-slot calculation
+│   │   └── routers/         # businesses, services, hours, slots, bookings
+│   └── tests/               # tests for the slot logic
 └── web/                     # Next.js dashboard (planned)
 ```
 
 ## Roadmap
 
 - [x] **Phase 0:** prefix listing in KVLite (v1.1.0), pybind11 bindings, Python tests
-- [ ] **Phase 1:** backend: businesses ✅, services ✅, opening hours, free-slot calculation, bookings
+- [x] **Phase 1:** backend: businesses, services, opening hours, free-slot calculation, bookings and cancellations
 - [ ] **Phase 2:** AI agent with booking tools, and a public chat page per business
 - [ ] **Phase 3:** Next.js dashboard: sign-up, setup wizard, today's bookings
 - [ ] **Phase 4:** deployment, usage limits, monitoring
@@ -126,6 +153,7 @@ agendai/
 
 - KVLite is single-process and not thread-safe, so the backend runs one process and every database call goes through a lock.
 - The bindings must be built for the same Python version that runs the backend.
+- Opening hours check the `HH:MM` format but not yet that the time is real (`25:99`) or that opening comes before closing.
 
 ## License
 
