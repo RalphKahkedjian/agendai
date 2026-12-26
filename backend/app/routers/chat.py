@@ -1,7 +1,7 @@
 import uuid
 
 from fastapi import APIRouter, HTTPException
-from google.genai import types
+from google.genai import errors, types
 
 from ..agent import start_chat
 from ..db import get_json, set_json
@@ -28,7 +28,13 @@ def chat(slug: str, data: ChatMessage) -> dict:
     )
 
     chat = start_chat(business_id, history)
-    reply = chat.send_message(data.message)
+    try:
+        reply = chat.send_message(data.message)
+    except errors.APIError as e:
+        raise HTTPException(
+            status_code=503,
+            detail=f"The assistant is busy, please try again in a moment. {e.detail}",
+        )
 
     set_json(
         f"biz:{business_id}:chat:{chat_id}",
