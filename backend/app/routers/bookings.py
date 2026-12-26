@@ -39,7 +39,7 @@ def create_booking(business_id: int, data: BookingCreate) -> dict:
         set_json(
             f"biz:{business_id}:booking:{data.day.isoformat()}:{data.start}", booking
         )
-        return {"day": data.isoformat(), **booking}
+        return {"day": data.day.isoformat(), **booking}
 
 
 @router.get("")

@@ -38,3 +38,8 @@ class BookingCreate(BaseModel):
     service: str
     customer_name: str
     customer_phone: str
+
+
+class ChatMessage(BaseModel):
+    chat_id: str | None = None
+    message: str
