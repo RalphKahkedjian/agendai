@@ -1,0 +1,39 @@
+@import "tailwindcss";
+
+/* "Deep indigo" design tokens, used as bg-page, text-heading, rounded-card... */
+@theme {
+  --color-page: #f4f4f8;
+  --color-heading: #26215c; /* also the sidebar and chat header background */
+  --color-body: #3c3489; /* also the primary hover and active nav background */
+  --color-muted: #534ab7;
+  --color-primary: #534ab7;
+  --color-nav: #afa9ec;
+  --color-line: #cecbf6;
+  --color-soft: #eeedfe;
+  --color-danger: #a32d2d;
+
+  --radius-control: 8px;
+  --radius-card: 12px;
+}
+
+@theme inline {
+  --font-sans: var(--font-montserrat), ui-sans-serif, system-ui, sans-serif;
+  --font-chat: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    background: var(--color-page);
+    color: var(--color-body);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  /* The primary outline is too dark to see on the sidebar. */
+  aside :focus-visible {
+    outline-color: var(--color-soft);
+  }
+}
