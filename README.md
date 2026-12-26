@@ -4,7 +4,9 @@
 
 A barber, a clinic or a salon signs up, adds its services and opening hours, and shares one link. Customers open the link and chat to book or cancel. The AI checks real availability before it confirms anything.
 
-> **Work in progress.** The storage engine, the booking backend and the AI agent are done. The Next.js dashboard and chat page are next. See the [roadmap](#roadmap).
+> **Status: working MVP.** The storage engine, the booking backend, the AI agent, the dashboard and the chat page all work. Owner login and deployment are next. See the [roadmap](#roadmap).
+
+![Agendai dashboard: a day's bookings with metrics](docs/screenshots/dashboard-today.png)
 
 ## How it works
 
@@ -60,7 +62,36 @@ The lines with `→` are the tool calls the agent makes. The booking is saved in
 | Backend | Python, FastAPI, Pydantic, uvicorn |
 | AI agent | Google Gemini (`google-genai`) with function calling |
 | Tests | pytest |
-| Dashboard | Next.js, TypeScript *(planned)* |
+| Web app | Next.js (App Router), TypeScript, Tailwind CSS |
+
+## The web app
+
+The `web/` folder is a Next.js app with two parts:
+
+| Page | For | What it does |
+| --- | --- | --- |
+| `/b/{slug}` | customers | Chat with the business's AI assistant to book or cancel. The conversation survives a page refresh, and a "New chat" button starts over. |
+| `/dashboard` | business owners | Create a business, add services, set weekly opening hours, see a day's bookings with the number of bookings and the revenue, cancel bookings, copy the public link, and test the assistant. |
+
+### Screenshots
+
+**Test your assistant.** The owner chats with their own bot. Here it answers from the business's real services and prices.
+
+![Testing the AI assistant from the dashboard](docs/screenshots/dashboard-assistant.png)
+
+**Services.** What customers can book, with each service's length and price.
+
+![Services page](docs/screenshots/dashboard-services.png)
+
+**Opening hours.** One row per day, with a "Closed" toggle. Customers can only book inside these hours.
+
+![Opening hours page](docs/screenshots/dashboard-hours.png)
+
+**Share.** The public booking link, and a preview of what customers see first.
+
+![Share page with the public booking link](docs/screenshots/dashboard-share.png)
+
+The design uses a deep indigo palette: an indigo sidebar (`#26215C`), white cards on a soft lilac-gray background (`#F4F4F8`), and indigo buttons (`#534AB7`). The chat page uses the same colors.
 
 ## The AI agent
 
@@ -161,6 +192,17 @@ PYTHONPATH=build:. pytest -v
 PYTHONPATH=build uvicorn backend.app.main:app --reload
 ```
 
+In a second terminal, start the web app on http://localhost:3000:
+
+```bash
+cd web
+npm install
+echo "NEXT_PUBLIC_API_URL=http://localhost:8000" > .env.local
+npm run dev
+```
+
+Then open http://localhost:3000/dashboard to set up a business, and http://localhost:3000/b/your-slug to chat with its assistant.
+
 `PYTHONPATH=build` lets Python find the compiled `kvlite` module, and `.` lets the tests import the `backend` package.
 
 Only one process can open the database at a time, so stop the server before running scripts that use it.
@@ -184,7 +226,8 @@ agendai/
 │   │   ├── agent.py         # tools, system prompt, chat setup
 │   │   └── routers/         # businesses, services, hours, slots, bookings, chat
 │   └── tests/               # tests for the slot logic
-└── web/                     # Next.js dashboard and chat page (planned)
+├── docs/screenshots/        # images used in this README
+└── web/                     # Next.js app: dashboard and customer chat page
 ```
 
 ## Roadmap
@@ -192,12 +235,14 @@ agendai/
 - [x] **Phase 0:** prefix listing in KVLite (v1.1.0), pybind11 bindings, Python tests
 - [x] **Phase 1:** backend: businesses, services, opening hours, free-slot calculation, bookings and cancellations
 - [x] **Phase 2:** AI agent with booking tools, system prompt and conversation memory
-- [ ] **Phase 3:** Next.js: public chat page per business, dashboard with sign-up, setup wizard and today's bookings
+- [x] **Phase 3:** Next.js: public chat page per business, and a dashboard for services, hours and bookings
+- [ ] **Next:** login for business owners
 - [ ] **Phase 4:** deployment, usage limits, monitoring
-- [ ] **Later:** WhatsApp, reminders
+- [ ] **Later:** WhatsApp, reminders, tracking which bookings came from the AI
 
 ## Notes
 
+- The dashboard has no login yet: anyone who knows a business ID can open it. This is fine for a local demo, not for real businesses.
 - KVLite is single-process and not thread-safe, so the backend runs one process and every database call goes through a lock.
 - The bindings must be built for the same Python version that runs the backend.
 - Opening hours check the `HH:MM` format but not yet that the time is real (`25:99`) or that opening comes before closing.
