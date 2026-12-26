@@ -4,7 +4,7 @@
 
 A barber, a clinic or a salon signs up, adds its services and opening hours, and shares one link. Customers open the link and chat to book or cancel. The AI checks real availability before it confirms anything.
 
-> **Status: working MVP.** The storage engine, the booking backend, the AI agent, the dashboard and the chat page all work. Owner login and deployment are next. See the [roadmap](#roadmap).
+> **Status: complete.** The storage engine, the booking backend, the AI agent, the dashboard and the chat page all work. See the [roadmap](#roadmap) for what was built, and the [notes](#notes) for known limitations.
 
 ![Agendai dashboard: a day's bookings with metrics](docs/screenshots/dashboard-today.png)
 
@@ -236,13 +236,10 @@ agendai/
 - [x] **Phase 1:** backend: businesses, services, opening hours, free-slot calculation, bookings and cancellations
 - [x] **Phase 2:** AI agent with booking tools, system prompt and conversation memory
 - [x] **Phase 3:** Next.js: public chat page per business, and a dashboard for services, hours and bookings
-- [ ] **Next:** login for business owners
-- [ ] **Phase 4:** deployment, usage limits, monitoring
-- [ ] **Later:** WhatsApp, reminders, tracking which bookings came from the AI
 
 ## Notes
 
-- The dashboard has no login yet: anyone who knows a business ID can open it. This is fine for a local demo, not for real businesses.
+- The dashboard has no login: anyone who knows a business ID can open it. The project is built to run locally as a demo, not for real businesses.
 - KVLite is single-process and not thread-safe, so the backend runs one process and every database call goes through a lock.
 - The bindings must be built for the same Python version that runs the backend.
 - Opening hours check the `HH:MM` format but not yet that the time is real (`25:99`) or that opening comes before closing.
