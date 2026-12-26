@@ -1,3 +1,5 @@
+from datetime import date
+
 from pydantic import BaseModel, Field
 
 
@@ -28,3 +30,11 @@ class WeekHours(BaseModel):
     friday: DayHours | None = None
     saturday: DayHours | None = None
     sunday: DayHours | None = None
+
+
+class BookingCreate(BaseModel):
+    day: date
+    start: str = Field(pattern=r"^\d{2}:\d{2}$")
+    service: str
+    customer_name: str
+    customer_phone: str
