@@ -64,6 +64,19 @@ The lines with `→` are the tool calls the agent makes. The booking is saved in
 | Tests | pytest |
 | Web app | Next.js (App Router), TypeScript, Tailwind CSS |
 
+## How it was built
+
+This is a learning project, and the parts were built in two different ways:
+
+| Part | How |
+| --- | --- |
+| `engine/` (C++, CMake, pybind11) | written by hand |
+| `backend/` (Python, FastAPI, the AI agent, tests) | written by hand |
+| [KVLite](https://github.com/RalphKahkedjian/kvlite) (the C++ database) | written by hand |
+| `web/` (Next.js dashboard and chat page) | generated with [Claude Code](https://www.anthropic.com/claude-code) from a written spec, then reviewed and tested |
+
+I wrote the engine and the backend myself to learn how they work: C++ bindings, API design, concurrency, free-slot logic and AI tool calling. The web app was not the learning goal, so I described what it should do and how it should look, and used an AI coding tool to build it.
+
 ## The web app
 
 The `web/` folder is a Next.js app with two parts:
